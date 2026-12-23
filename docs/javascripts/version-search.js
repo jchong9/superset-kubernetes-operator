@@ -62,10 +62,12 @@
   }
 
   const withPrefix = (items, prefix) =>
-    (items || []).map((item) => ({ ...item, location: `${prefix}${item.location || ""}` }));
+    (items || []).map((item) => ({
+      ...item,
+      location: `${rootURL.pathname}${prefix}${(item.location || "").replace(/^\/+/, "")}`,
+    }));
 
-  // Locations are relative to the page's base: a versioned page reaches shared pages via "../",
-  // a shared page reaches versioned pages via "<version>/".
+  // Use site-root-relative locations so links work from nested 404 URLs as well as normal pages.
   async function loadMergedIndex() {
     const active = currentVersion();
     const version = await selectedVersion(active);
@@ -84,8 +86,8 @@
     return {
       ...base,
       items: [
-        ...withPrefix(shared?.items, active ? "../" : ""),
-        ...withPrefix(versioned?.items, active ? "" : `${version}/`),
+        ...withPrefix(shared?.items, ""),
+        ...withPrefix(versioned?.items, `${version}/`),
       ],
     };
   }
