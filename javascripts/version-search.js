@@ -50,41 +50,52 @@
     }
   }
 
-  // Versioned pages know their version from the URL (latest/ only holds redirect stubs).
-  // Shared pages use the remembered choice, else the "latest" alias.
+  // Versioned pages know their version from the URL; latest/ resolves through the manifest
+  // because it only holds redirect stubs. Shared pages use the remembered choice, else latest.
   async function selectedVersion(active) {
-    if (active) return active;
+    if (active && active !== "latest") return active;
     const versions = await fetchJSON("versions.json");
     const find = (name) =>
       name && versions.find((entry) => entry.version === name || (entry.aliases || []).includes(name));
-    return (find(readPreferredVersion()) || find("latest") || versions[0])?.version;
+    const preferred = active === "latest" ? null : find(readPreferredVersion());
+    return (preferred || find("latest") || versions[0])?.version;
   }
 
   const withPrefix = (items, prefix) =>
-    (items || []).map((item) => ({ ...item, location: `${prefix}${item.location || ""}` }));
+    (items || []).map((item) => ({
+      ...item,
+      location: `${rootURL.pathname}${prefix}${(item.location || "").replace(/^\/+/, "")}`,
+    }));
 
-  // Locations are relative to the page's base: a versioned page reaches shared pages via "../",
-  // a shared page reaches versioned pages via "<version>/".
+  // Use site-root-relative locations so links work from nested 404 URLs as well as normal pages.
   async function loadMergedIndex() {
     const active = currentVersion();
     const version = await selectedVersion(active);
     if (!version) throw new Error("no documentation version available");
-    const [versioned, shared] = (
-      await Promise.allSettled([fetchJSON(`${version}/search.json`), fetchJSON("search.json")])
-    ).map((result) => result.value);
+    const results = await Promise.allSettled([fetchJSON(`${version}/search.json`), fetchJSON("search.json")]);
+    const [versioned, shared] = results.map((result, index) => {
+      if (result.status === "rejected") {
+        const path = index === 0 ? `${version}/search.json` : "search.json";
+        console.warn(`version-search: could not load ${path}; search results may be incomplete`, result.reason);
+        return undefined;
+      }
+      return result.value;
+    });
     const base = versioned || shared;
     if (!base) throw new Error("no search index could be loaded");
     return {
       ...base,
       items: [
-        ...withPrefix(shared?.items, active ? "../" : ""),
-        ...withPrefix(versioned?.items, active ? "" : `${version}/`),
+        ...withPrefix(shared?.items, ""),
+        ...withPrefix(versioned?.items, `${version}/`),
       ],
     };
   }
 
   // The pinned bundle reads status and response after a "load" event.
   // If it starts reading readyState or responseText, define them here too.
+  // On theme upgrades, smoke-test search on a shared and a versioned page: if the
+  // bundle stops using XMLHttpRequest, this patch is silently bypassed.
   function respondWith(xhr, index) {
     const text = JSON.stringify(index);
     const type = xhr.responseType;

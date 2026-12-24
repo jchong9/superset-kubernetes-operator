@@ -2,7 +2,9 @@
   {
     "version": "0.3",
     "title": "0.3",
-    "aliases": ["latest"],
+    "aliases": [
+      "latest"
+    ],
     "release": "0.3.1"
   },
   {
