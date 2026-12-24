@@ -17,7 +17,7 @@ name: Docs
 
 on:
   push:
-    branches: [main]
+    branches: [main, test/test-versioned-search]
     # Match version tags broadly; the build job skips prereleases and validates X.Y.Z.
     tags: ["v*"]
     paths:
@@ -108,7 +108,7 @@ jobs:
   deploy:
     name: Deploy docs
     needs: build
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.dry_run)
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test/test-versioned-search' || inputs.dry_run)
     runs-on: ubuntu-latest
     # Keep refs on separate queues so one pending deploy cannot replace another.
     concurrency:
