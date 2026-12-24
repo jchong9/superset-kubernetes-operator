@@ -27,7 +27,7 @@
   // <root>/[<version>/]javascripts/version-search.js -> <root>/
   const scriptURL = new URL(script.src);
   const parts = scriptURL.pathname.replace(/javascripts\/version-search\.js$/, "").split("/").filter(Boolean);
-  if (VERSION_SEGMENT.test(parts.at(-1) ?? "")) parts.pop();
+  if (VERSION_SEGMENT.test(parts[parts.length - 1] ?? "")) parts.pop();
   const rootURL = new URL(parts.map((part) => `${part}/`).join(""), `${scriptURL.origin}/`);
   const NativeXHR = window.XMLHttpRequest;
 
@@ -91,8 +91,11 @@
   // The theme (checked: zensical-ui 0.0.46) requests search.json with XMLHttpRequest,
   // responseType "blob", and reads status and response on "load". Retest search on upgrades.
   window.XMLHttpRequest = class extends NativeXHR {
-    #searchURL = null;
-    #request = 0; // bumped by open() and abort() so stale merges are dropped
+    constructor() {
+      super();
+      this._searchURL = null;
+      this._request = 0; // bumped by open() and abort() so stale merges are dropped
+    }
 
     open(method, url, ...args) {
       const target = new URL(url, document.baseURI);
@@ -100,17 +103,17 @@
         String(method).toUpperCase() === "GET" &&
         target.origin === rootURL.origin &&
         target.pathname.endsWith("/search.json");
-      this.#searchURL = isSearch ? target : null;
-      this.#request += 1;
+      this._searchURL = isSearch ? target : null;
+      this._request += 1;
       super.open(method, url, ...args);
     }
 
     send(body) {
-      if (!this.#searchURL) return super.send(body);
-      const request = this.#request;
-      loadMergedIndex(new URL(".", this.#searchURL)).then(
+      if (!this._searchURL) return super.send(body);
+      const request = this._request;
+      loadMergedIndex(new URL(".", this._searchURL)).then(
         (index) => {
-          if (request !== this.#request) return;
+          if (request !== this._request) return;
           Object.defineProperties(this, {
             status: { value: 200, configurable: true },
             response: { value: new Blob([JSON.stringify(index)]), configurable: true },
@@ -120,13 +123,13 @@
         },
         (error) => {
           console.warn("version-search: using the original search index", error);
-          if (request === this.#request) super.send(body);
+          if (request === this._request) super.send(body);
         },
       );
     }
 
     abort() {
-      this.#request += 1;
+      this._request += 1;
       super.abort();
     }
   };
